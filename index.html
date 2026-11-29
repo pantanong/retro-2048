@@ -40,9 +40,7 @@
         <button class="btn btn-red" id="btn-new" type="button">NEW</button>
         <button class="btn btn-green" id="btn-save" type="button">SAVE</button>
         <button class="btn btn-blue" id="btn-top" type="button">TOP10</button>
-        <button class="btn btn-toggle" id="btn-music" type="button" aria-pressed="true">BGM:ON</button>
-        <button class="btn btn-toggle" id="btn-sound" type="button" aria-pressed="true">SND:ON</button>
-        <button class="btn btn-toggle" id="btn-crt" type="button" aria-pressed="true">CRT:ON</button>
+        <button class="btn btn-toggle" id="btn-options" type="button" aria-haspopup="dialog">OPTIONS</button>
       </nav>
 
       <div class="board-wrap">
@@ -99,6 +97,40 @@
         <button class="btn btn-red" id="submit-skip" type="button">SKIP</button>
       </div>
     </form>
+  </div>
+
+  <!-- Options modal: music / sound-effect volume, CRT -->
+  <div class="modal hidden" id="options-modal" role="dialog" aria-modal="true" aria-labelledby="options-title">
+    <div class="modal-card options-card pixel-box">
+      <h2 id="options-title">OPTIONS</h2>
+
+      <div class="opt-row">
+        <span class="opt-label">MUSIC</span>
+        <button class="btn btn-small btn-toggle opt-toggle" id="opt-music" type="button" aria-pressed="true">ON</button>
+      </div>
+      <div class="opt-slider">
+        <input type="range" id="opt-music-vol" min="0" max="100" step="5" value="60" aria-label="Music volume" />
+        <span class="opt-val" id="opt-music-val">60</span>
+      </div>
+
+      <div class="opt-row">
+        <span class="opt-label">SOUND FX</span>
+        <button class="btn btn-small btn-toggle opt-toggle" id="opt-sfx" type="button" aria-pressed="true">ON</button>
+      </div>
+      <div class="opt-slider">
+        <input type="range" id="opt-sfx-vol" min="0" max="100" step="5" value="80" aria-label="Sound effects volume" />
+        <span class="opt-val" id="opt-sfx-val">80</span>
+      </div>
+
+      <div class="opt-row">
+        <span class="opt-label">CRT SCANLINES</span>
+        <button class="btn btn-small btn-toggle opt-toggle" id="opt-crt" type="button" aria-pressed="true">ON</button>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn btn-green" id="opt-close" type="button">OK</button>
+      </div>
+    </div>
   </div>
 
   <script src="app.js" defer></script>

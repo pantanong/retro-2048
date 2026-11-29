@@ -40,6 +40,8 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
     muted: 'retro2048.muted',
     crt: 'retro2048.crt',
     music: 'retro2048.music',
+    musicVol: 'retro2048.musicVolume',
+    sfxVol: 'retro2048.sfxVolume',
     name: 'retro2048.nickname',
   };
 
@@ -59,13 +61,20 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
     },
   };
 
+  function clamp01(v) {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0.7;
+  }
+
   /* ---------- DOM ---------- */
   const $ = (id) => document.getElementById(id);
   const el = {
     tiles: $('tiles'), board: $('board'), score: $('score'), best: $('best'),
     overlay: $('overlay'), overlayTitle: $('overlay-title'), overlaySub: $('overlay-sub'),
     overlayContinue: $('overlay-continue'), overlaySubmit: $('overlay-submit'), overlayRetry: $('overlay-retry'),
-    btnNew: $('btn-new'), btnSave: $('btn-save'), btnTop: $('btn-top'), btnSound: $('btn-sound'), btnMusic: $('btn-music'), btnCrt: $('btn-crt'),
+    btnNew: $('btn-new'), btnSave: $('btn-save'), btnTop: $('btn-top'), btnOptions: $('btn-options'),
+    opts: $('options-modal'), optMusic: $('opt-music'), optMusicVol: $('opt-music-vol'), optMusicVal: $('opt-music-val'),
+    optSfx: $('opt-sfx'), optSfxVol: $('opt-sfx-vol'), optSfxVal: $('opt-sfx-val'), optCrt: $('opt-crt'), optClose: $('opt-close'),
     lbPanel: $('lb-panel'), lbList: $('lb-list'), lbStatus: $('lb-status'), lbClose: $('lb-close'), lbRefresh: $('lb-refresh'),
     modal: $('submit-modal'), form: $('submit-form'), submitTitle: $('submit-title'), submitScore: $('submit-score'),
     nickname: $('nickname'), submitMsg: $('submit-msg'), submitSend: $('submit-send'), submitSkip: $('submit-skip'),
@@ -78,6 +87,8 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
     let ctx = null;
     let master = null;
     let muted = store.get(KEYS.muted, false) === true;
+    let volume = clamp01(store.get(KEYS.sfxVol, 0.8));
+    const sfxLevel = () => 0.6 * volume;
 
     function ac() {
       if (!ctx) {
@@ -86,7 +97,7 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
         try {
           ctx = new AC();
           master = ctx.createGain();
-          master.gain.value = 0.5;
+          master.gain.value = sfxLevel();
           master.connect(ctx.destination);
         } catch { ctx = null; return null; }
       }
@@ -138,6 +149,12 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
       get ready() { return ctx !== null; },
       get muted() { return muted; },
       setMuted(v) { muted = v; store.set(KEYS.muted, v); },
+      get volume() { return volume; },
+      setVolume(v) {
+        volume = clamp01(v);
+        store.set(KEYS.sfxVol, volume);
+        if (ctx && master) master.gain.setTargetAtTime(sfxLevel(), ctx.currentTime, 0.02);
+      },
       move() { tone(180, 0.06, { type: 'triangle', vol: 0.18, slide: 120 }); },
       bump() { tone(90, 0.05, { type: 'square', vol: 0.05 }); },
       merge(value) {
@@ -161,6 +178,8 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
      ======================================================================= */
   const Music = (() => {
     let enabled = store.get(KEYS.music, true) !== false;
+    let volume = clamp01(store.get(KEYS.musicVol, 0.6));
+    const level = () => 0.9 * volume;
     let playing = false;
     let timer = null;
     let out = null;
@@ -194,7 +213,7 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
     function ensureOut(c) {
       if (out) return;
       out = c.createGain();
-      out.gain.value = 0.55;
+      out.gain.value = level();
       out.connect(c.destination);
       const len = Math.floor(c.sampleRate * 0.2);
       noiseBuf = c.createBuffer(1, len, c.sampleRate);
@@ -270,7 +289,7 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
       if (!c) return;
       ensureOut(c);
       out.gain.cancelScheduledValues(c.currentTime);
-      out.gain.setValueAtTime(0.55, c.currentTime);
+      out.gain.setValueAtTime(level(), c.currentTime);
       nextTime = c.currentTime + 0.06;
       playing = true;
       tick();
@@ -295,6 +314,13 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
       restart() { stop(); step = 0; setTimeout(start, 180); },
       get enabled() { return enabled; },
       setEnabled(v) { enabled = v; store.set(KEYS.music, v); if (!v) stop(); },
+      get volume() { return volume; },
+      setVolume(v) {
+        volume = clamp01(v);
+        store.set(KEYS.musicVol, volume);
+        const c = Sound.ready ? Sound.context() : null;
+        if (c && out && playing) out.gain.setTargetAtTime(level(), c.currentTime, 0.03);
+      },
     };
   })();
 
@@ -577,12 +603,12 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
 
   // the leaderboard only blocks input when it is shown as a pop-up (narrow screens)
   const lbIsPopup = () => el.lbPanel.classList.contains('open') && getComputedStyle(el.lbPanel).position === 'fixed';
-  const modalOpen = () => !el.modal.classList.contains('hidden') || lbIsPopup();
+  const modalOpen = () => !el.modal.classList.contains('hidden') || !el.opts.classList.contains('hidden') || lbIsPopup();
 
   document.addEventListener('keydown', (e) => {
     Sound.unlock();
     ensureMusic();
-    if (e.key === 'Escape') { closeSubmit(); closeLeaderboard(); return; }
+    if (e.key === 'Escape') { closeSubmit(); closeLeaderboard(); closeOptions(); return; }
     if (modalOpen() || e.target instanceof HTMLInputElement) return;
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     const dir = KEY_DIR[e.code] || KEY_DIR[e.key];
@@ -833,18 +859,41 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
   /* =======================================================================
      BUTTONS & TOGGLES
      ======================================================================= */
-  function applySoundBtn() {
-    el.btnSound.textContent = Sound.muted ? 'SND:OFF' : 'SND:ON';
-    el.btnSound.setAttribute('aria-pressed', String(!Sound.muted));
+  /* ---------- OPTIONS panel (music / sfx volume, CRT) ---------- */
+  const pct = (v) => Math.round(v * 100);
+
+  function setToggle(btn, on) {
+    btn.textContent = on ? 'ON' : 'OFF';
+    btn.setAttribute('aria-pressed', String(on));
   }
-  function applyMusicBtn() {
-    el.btnMusic.textContent = Music.enabled ? 'BGM:ON' : 'BGM:OFF';
-    el.btnMusic.setAttribute('aria-pressed', String(Music.enabled));
+
+  function renderOptions() {
+    setToggle(el.optMusic, Music.enabled);
+    setToggle(el.optSfx, !Sound.muted);
+    setToggle(el.optCrt, document.body.classList.contains('crt-on'));
+    el.optMusicVol.value = pct(Music.volume);
+    el.optSfxVol.value = pct(Sound.volume);
+    el.optMusicVal.textContent = pct(Music.volume);
+    el.optSfxVal.textContent = pct(Sound.volume);
+    el.optMusicVol.disabled = !Music.enabled;
+    el.optSfxVol.disabled = Sound.muted;
+    paintSlider(el.optMusicVol);
+    paintSlider(el.optSfxVol);
   }
+
+  // filled part of the slider track
+  function paintSlider(input) {
+    input.style.setProperty('--fill', input.value + '%');
+  }
+
+  function openOptions() {
+    renderOptions();
+    el.opts.classList.remove('hidden');
+  }
+  function closeOptions() { el.opts.classList.add('hidden'); }
+
   function applyCrt(on) {
     document.body.classList.toggle('crt-on', on);
-    el.btnCrt.textContent = on ? 'CRT:ON' : 'CRT:OFF';
-    el.btnCrt.setAttribute('aria-pressed', String(on));
   }
 
   const onClick = (node, fn) => node.addEventListener('click', (e) => { Sound.unlock(); fn(e); ensureMusic(); node.blur(); });
@@ -852,18 +901,42 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
   onClick(el.btnNew, () => { Sound.click(); newGame(); });
   onClick(el.btnSave, () => { Sound.click(); openSubmit('SAVE SCORE'); });
   onClick(el.btnTop, () => { Sound.click(); openLeaderboard(); });
-  onClick(el.btnMusic, () => {
+  onClick(el.btnOptions, () => { Sound.click(); openOptions(); });
+  onClick(el.optClose, closeOptions);
+  el.opts.addEventListener('click', (e) => { if (e.target === el.opts) closeOptions(); });
+
+  onClick(el.optMusic, () => {
     Music.setEnabled(!Music.enabled);
-    applyMusicBtn();
+    renderOptions();
     Sound.click();
   });
-  onClick(el.btnSound, () => { Sound.setMuted(!Sound.muted); applySoundBtn(); Sound.click(); });
-  onClick(el.btnCrt, () => {
+  onClick(el.optSfx, () => {
+    Sound.setMuted(!Sound.muted);
+    renderOptions();
+    Sound.click();
+  });
+  onClick(el.optCrt, () => {
     const on = !document.body.classList.contains('crt-on');
     store.set(KEYS.crt, on);
     applyCrt(on);
+    renderOptions();
     Sound.click();
   });
+
+  // live volume changes while dragging
+  el.optMusicVol.addEventListener('input', () => {
+    Sound.unlock();
+    Music.setVolume(el.optMusicVol.value / 100);
+    el.optMusicVal.textContent = el.optMusicVol.value;
+    paintSlider(el.optMusicVol);
+    ensureMusic();
+  });
+  el.optSfxVol.addEventListener('input', () => {
+    Sound.setVolume(el.optSfxVol.value / 100);
+    el.optSfxVal.textContent = el.optSfxVol.value;
+    paintSlider(el.optSfxVol);
+  });
+  el.optSfxVol.addEventListener('change', () => { Sound.unlock(); Sound.merge(16); });   // preview
 
   onClick(el.overlayContinue, () => { Sound.click(); paused = false; hideOverlay(); });
   onClick(el.overlaySubmit, () => { Sound.click(); openSubmit(over ? 'GAME OVER' : 'SAVE SCORE'); });
@@ -879,8 +952,6 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
   /* =======================================================================
      BOOT
      ======================================================================= */
-  applySoundBtn();
-  applyMusicBtn();
   applyCrt(store.get(KEYS.crt, true) !== false);
   if (!loadState()) newGame();
   updateScore();

@@ -448,6 +448,75 @@ button, input { font-family: inherit; }
 
 .hidden { display: none !important; }
 
+/* ---------- options modal ---------- */
+.options-card { gap: 12px; text-align: left; }
+.options-card h2 { text-align: center; color: var(--yellow); text-shadow: 3px 3px 0 var(--red); margin-bottom: 6px; }
+
+.opt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+.opt-label { font-size: 10px; color: var(--blue); }
+.opt-toggle { min-width: 64px; }
+
+.opt-slider {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 2px 6px;
+}
+.opt-val { width: 3.5em; text-align: right; font-size: 10px; color: var(--yellow); }
+
+/* chunky pixel range slider */
+input[type="range"] {
+  --fill: 50%;
+  flex: 1;
+  height: 28px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-x;
+  -webkit-appearance: none;
+  appearance: none;
+}
+input[type="range"]:disabled { opacity: .35; cursor: not-allowed; }
+input[type="range"]:focus-visible { outline: 3px dashed var(--yellow); outline-offset: 4px; }
+
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 12px;
+  background: linear-gradient(to right, var(--green) 0 var(--fill), var(--ink) var(--fill) 100%);
+  box-shadow: 0 0 0 var(--px) #5a4a96;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 20px;
+  height: 28px;
+  margin-top: -8px;
+  border: 0;
+  background: var(--yellow);
+  box-shadow:
+    0 0 0 var(--px) var(--ink),
+    inset -4px -4px 0 rgba(0,0,0,.3),
+    inset 4px 4px 0 rgba(255,255,255,.5);
+}
+input[type="range"]::-moz-range-track {
+  height: 12px;
+  background: var(--ink);
+  box-shadow: 0 0 0 var(--px) #5a4a96;
+}
+input[type="range"]::-moz-range-progress { height: 12px; background: var(--green); }
+input[type="range"]::-moz-range-thumb {
+  width: 20px;
+  height: 28px;
+  border: 0;
+  border-radius: 0;
+  background: var(--yellow);
+  box-shadow: 0 0 0 var(--px) var(--ink);
+}
+
 /* ---------- CRT effect ---------- */
 .crt-overlay {
   position: fixed;
@@ -536,14 +605,9 @@ body.crt-on .app { filter: saturate(1.12) contrast(1.04); }
   .game-col { gap: 10px; }
 }
 
-/* very narrow phones: toolbar wraps into two rows of 3 */
-@media (max-width: 520px) {
-  :root { --chrome-h: 280px; }
-  .toolbar { flex-wrap: wrap; gap: 12px 10px; }
-  .toolbar .btn { flex: 1 1 calc(33.333% - 10px); }
-}
+/* very narrow phones */
 @media (max-width: 420px) {
-  .toolbar { gap: 12px 8px; }
+  .toolbar { gap: 8px; }
   .btn { padding: 10px 2px; font-size: 7px; letter-spacing: 0; }
   .scores { gap: 8px; }
 }
