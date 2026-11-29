@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1a1033" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="description" content="RETRO 2048 — 16-bit arcade style 2048 with a global leaderboard." />
+  <title>RETRO 2048</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="crt-on">
+  <!-- CRT scanline overlay (toggle with the CRT button) -->
+  <div class="crt-overlay" aria-hidden="true"></div>
+
+  <div class="app">
+    <main class="game-col" id="game-area">
+      <header class="top">
+        <h1 class="logo" aria-label="2048 Retro">
+          <span class="logo-num">2048</span>
+          <span class="logo-sub">RETRO EDITION</span>
+        </h1>
+        <div class="scores">
+          <div class="score-box pixel-box">
+            <span class="label">SCORE</span>
+            <span class="value" id="score">0</span>
+          </div>
+          <div class="score-box pixel-box best">
+            <span class="label">BEST</span>
+            <span class="value" id="best">0</span>
+          </div>
+        </div>
+      </header>
+
+      <nav class="toolbar" aria-label="Game controls">
+        <button class="btn btn-red" id="btn-new" type="button">NEW</button>
+        <button class="btn btn-green" id="btn-save" type="button">SAVE</button>
+        <button class="btn btn-blue" id="btn-top" type="button">TOP10</button>
+        <button class="btn btn-toggle" id="btn-sound" type="button" aria-pressed="true">SND:ON</button>
+        <button class="btn btn-toggle" id="btn-crt" type="button" aria-pressed="true">CRT:ON</button>
+      </nav>
+
+      <div class="board-wrap">
+        <div class="board pixel-box" id="board">
+          <div class="grid-bg" aria-hidden="true">
+            <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+            <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+            <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+            <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+          </div>
+          <div class="tiles" id="tiles" aria-live="off"></div>
+
+          <div class="board-overlay hidden" id="overlay" role="dialog" aria-modal="false">
+            <p class="overlay-title" id="overlay-title">GAME OVER</p>
+            <p class="overlay-sub" id="overlay-sub">SCORE 0</p>
+            <div class="overlay-actions">
+              <button class="btn btn-green" id="overlay-continue" type="button">KEEP GOING</button>
+              <button class="btn btn-blue" id="overlay-submit" type="button">SUBMIT</button>
+              <button class="btn btn-red" id="overlay-retry" type="button">TRY AGAIN</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="hint"><span class="blink">&#9654;</span> ARROWS / WASD / SWIPE</p>
+    </main>
+
+    <!-- Leaderboard: side panel on wide screens, pop-up on narrow screens -->
+    <aside class="lb-panel" id="lb-panel" aria-label="Global leaderboard">
+      <div class="lb-card pixel-box">
+        <div class="lb-head">
+          <h2>TOP 10</h2>
+          <button class="btn btn-small btn-red lb-close" id="lb-close" type="button" aria-label="Close leaderboard">X</button>
+        </div>
+        <ol class="lb-list" id="lb-list"></ol>
+        <p class="lb-status" id="lb-status"></p>
+        <button class="btn btn-small btn-blue" id="lb-refresh" type="button">REFRESH</button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Submit-score modal -->
+  <div class="modal hidden" id="submit-modal" role="dialog" aria-modal="true" aria-labelledby="submit-title">
+    <form class="modal-card pixel-box" id="submit-form" autocomplete="off" novalidate>
+      <h2 id="submit-title">GAME OVER</h2>
+      <p class="submit-score">SCORE <b id="submit-score">0</b></p>
+      <label for="nickname" class="name-label">ENTER YOUR NAME</label>
+      <input id="nickname" name="nickname" type="text" maxlength="10" placeholder="AAA"
+             autocapitalize="characters" autocorrect="off" spellcheck="false" inputmode="text" />
+      <p class="name-rule">3-10 CHARS: A-Z 0-9 _ -</p>
+      <p class="submit-msg" id="submit-msg" role="status"></p>
+      <div class="modal-actions">
+        <button class="btn btn-green" id="submit-send" type="submit">SEND</button>
+        <button class="btn btn-red" id="submit-skip" type="button">SKIP</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
