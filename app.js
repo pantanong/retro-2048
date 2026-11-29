@@ -334,12 +334,26 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
   let paused = false;  // win overlay is up
   let over = false;
   let gameId = '';
-  let submittedGameId = '';
+  let submittedScore = 0;   // highest score already sent for THIS game
   let nextId = 1;
   const tileEls = new Map();   // id -> element
 
   const emptyGrid = () => Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
-  const newGameId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  // each game gets a secret random UUID; the server uses it to update the
+  // same leaderboard row when you save again later in the same game
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  function newGameId() {
+    if (window.crypto && typeof crypto.randomUUID === 'function') {
+      try { return crypto.randomUUID(); } catch { /* insecure context */ }
+    }
+    const b = new Uint8Array(16);
+    crypto.getRandomValues(b);
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  }
+  const canSubmitMore = () => score > submittedScore;
 
   /* ---------- rendering helpers ---------- */
   function setPos(node, r, c) {
@@ -513,7 +527,7 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
     void el.board.offsetWidth;
     el.board.classList.add('shake');
     showOverlay('over');
-    if (score > 0 && submittedGameId !== gameId) {
+    if (score > 0 && canSubmitMore()) {
       setTimeout(() => { if (over && el.modal.classList.contains('hidden')) openSubmit('GAME OVER'); }, 1100);
     }
   }
@@ -529,7 +543,7 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
       el.overlayContinue.classList.add('hidden');
     }
     el.overlaySub.textContent = 'SCORE ' + score;
-    el.overlaySubmit.classList.toggle('hidden', score <= 0 || submittedGameId === gameId);
+    el.overlaySubmit.classList.toggle('hidden', score <= 0 || !canSubmitMore());
   }
 
   function hideOverlay() { el.overlay.classList.add('hidden'); }
@@ -541,6 +555,7 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
     paused = false;
     over = false;
     gameId = newGameId();
+    submittedScore = 0;
     clearTiles();
     hideOverlay();
     updateScore();
@@ -554,7 +569,7 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
   function saveState() {
     store.set(KEYS.state, {
       cells: grid.map((row) => row.map((t) => (t ? t.value : 0))),
-      score, won, over, gameId, submittedGameId,
+      score, won, over, gameId, submittedScore,
     });
   }
 
@@ -576,8 +591,13 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
     won = !!s.won;
     over = false;
     paused = false;
-    gameId = typeof s.gameId === 'string' && s.gameId ? s.gameId : newGameId();
-    submittedGameId = typeof s.submittedGameId === 'string' ? s.submittedGameId : '';
+    if (typeof s.gameId === 'string' && UUID_RE.test(s.gameId)) {
+      gameId = s.gameId;
+      submittedScore = Number(s.submittedScore) || 0;
+    } else {                      // save from an older version of the game
+      gameId = newGameId();
+      submittedScore = 0;
+    }
     clearTiles();
     for (const row of grid) for (const t of row) if (t) createTileEl(t, 'new');
     updateScore();
@@ -789,12 +809,17 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
     } else if (score <= 0) {
       el.submitMsg.textContent = 'SCORE SOME POINTS FIRST!';
       el.submitSend.disabled = true;
-    } else if (submittedGameId === gameId) {
-      el.submitMsg.textContent = 'THIS GAME WAS ALREADY SUBMITTED.';
+    } else if (!canSubmitMore()) {
+      el.submitMsg.textContent = 'ALREADY SAVED. SCORE MORE TO UPDATE IT.';
       el.submitSend.disabled = true;
     } else {
       el.submitSend.disabled = false;
+      if (submittedScore > 0) {
+        el.submitMsg.className = 'submit-msg ok';
+        el.submitMsg.textContent = 'UPDATES YOUR SAVED SCORE (' + submittedScore + ')';
+      }
     }
+    el.submitSend.textContent = submittedScore > 0 ? 'UPDATE' : 'SEND';
     el.modal.classList.remove('hidden');
     // focusing opens the on-screen keyboard; only do it on non-touch devices
     if (!matchMedia('(pointer: coarse)').matches) setTimeout(() => el.nickname.focus(), 50);
@@ -823,6 +848,7 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
     store.set(KEYS.name, name);
     const submitScore = score;
     const submitGame = gameId;
+    const wasUpdate = submittedScore > 0;
 
     sending = true;
     el.submitSend.disabled = true;
@@ -831,19 +857,20 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
     try {
       const client = await getClient();
       if (!client) throw new Error('Supabase not available');
-      const { data, error } = await client
-        .from(LEADERBOARD_TABLE)
-        .insert({ player_name: name, score: submitScore })
-        .select('id')
-        .single();
+      // insert this game's row, or raise its score if it's higher (see supabase.sql)
+      const { data, error } = await client.rpc('submit_score', {
+        p_name: name,
+        p_score: submitScore,
+        p_token: submitGame,
+      });
       if (error) throw error;
 
-      highlightId = data ? data.id : null;
-      submittedGameId = submitGame;
+      highlightId = typeof data === 'number' ? data : null;
+      if (submitGame === gameId) submittedScore = Math.max(submittedScore, submitScore);
       saveState();
       Sound.coin();
       el.submitMsg.className = 'submit-msg ok';
-      el.submitMsg.textContent = 'SCORE SAVED! GG ' + name;
+      el.submitMsg.textContent = (wasUpdate ? 'SCORE UPDATED! GG ' : 'SCORE SAVED! GG ') + name;
       el.overlaySubmit.classList.add('hidden');
       setTimeout(() => { closeSubmit(); openLeaderboard(); }, 900);
     } catch (err) {
