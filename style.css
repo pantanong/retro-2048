@@ -536,9 +536,14 @@ body.crt-on .app { filter: saturate(1.12) contrast(1.04); }
   .game-col { gap: 10px; }
 }
 
-/* very narrow phones */
+/* very narrow phones: toolbar wraps into two rows of 3 */
+@media (max-width: 520px) {
+  :root { --chrome-h: 280px; }
+  .toolbar { flex-wrap: wrap; gap: 12px 10px; }
+  .toolbar .btn { flex: 1 1 calc(33.333% - 10px); }
+}
 @media (max-width: 420px) {
-  .toolbar { gap: 8px; }
+  .toolbar { gap: 12px 8px; }
   .btn { padding: 10px 2px; font-size: 7px; letter-spacing: 0; }
   .scores { gap: 8px; }
 }

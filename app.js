@@ -39,6 +39,7 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
     best: 'retro2048.best',
     muted: 'retro2048.muted',
     crt: 'retro2048.crt',
+    music: 'retro2048.music',
     name: 'retro2048.nickname',
   };
 
@@ -64,7 +65,7 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
     tiles: $('tiles'), board: $('board'), score: $('score'), best: $('best'),
     overlay: $('overlay'), overlayTitle: $('overlay-title'), overlaySub: $('overlay-sub'),
     overlayContinue: $('overlay-continue'), overlaySubmit: $('overlay-submit'), overlayRetry: $('overlay-retry'),
-    btnNew: $('btn-new'), btnSave: $('btn-save'), btnTop: $('btn-top'), btnSound: $('btn-sound'), btnCrt: $('btn-crt'),
+    btnNew: $('btn-new'), btnSave: $('btn-save'), btnTop: $('btn-top'), btnSound: $('btn-sound'), btnMusic: $('btn-music'), btnCrt: $('btn-crt'),
     lbPanel: $('lb-panel'), lbList: $('lb-list'), lbStatus: $('lb-status'), lbClose: $('lb-close'), lbRefresh: $('lb-refresh'),
     modal: $('submit-modal'), form: $('submit-form'), submitTitle: $('submit-title'), submitScore: $('submit-score'),
     nickname: $('nickname'), submitMsg: $('submit-msg'), submitSend: $('submit-send'), submitSkip: $('submit-skip'),
@@ -133,6 +134,8 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
 
     return {
       unlock: ac,
+      context: ac,
+      get ready() { return ctx !== null; },
       get muted() { return muted; },
       setMuted(v) { muted = v; store.set(KEYS.muted, v); },
       move() { tone(180, 0.06, { type: 'triangle', vol: 0.18, slide: 120 }); },
@@ -149,6 +152,149 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
       },
       coin() { tone(988, 0.07, { vol: 0.08 }); tone(1319, 0.25, { vol: 0.08, at: 0.07 }); },
       click() { tone(660, 0.03, { vol: 0.05 }); },
+    };
+  })();
+
+  /* =======================================================================
+     BACKGROUND MUSIC — original 8-bar chiptune loop, sequenced live with
+     Web Audio (square lead, triangle bass, noise drums). No audio files.
+     ======================================================================= */
+  const Music = (() => {
+    let enabled = store.get(KEYS.music, true) !== false;
+    let playing = false;
+    let timer = null;
+    let out = null;
+    let noiseBuf = null;
+    let step = 0;
+    let nextTime = 0;
+
+    const BPM = 132;
+    const STEP = 60 / BPM / 4;            // one 16th note, in seconds
+    const LOOKAHEAD = 0.15;               // schedule this far ahead
+    const midi = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
+    // chord roots per bar: Am  F  C  G   (bass, MIDI note numbers)
+    const BASS = [45, 41, 48, 43];
+
+    // lead melody, 8 bars x 16 steps; 0 = rest (note holds until the next one)
+    const LEAD = [
+      // A section
+      69, 0, 72, 0, 76, 0, 74, 72, 74, 0, 72, 0, 69, 0, 0, 0,
+      65, 0, 69, 0, 72, 0, 74, 0, 72, 0, 69, 0, 65, 0, 0, 0,
+      67, 0, 72, 0, 76, 0, 79, 0, 76, 0, 74, 0, 72, 0, 0, 0,
+      71, 0, 74, 0, 79, 0, 77, 76, 74, 0, 71, 0, 74, 0, 0, 0,
+      // B section
+      76, 0, 0, 76, 74, 0, 72, 0, 74, 0, 76, 0, 81, 0, 0, 0,
+      77, 0, 76, 0, 74, 0, 72, 0, 74, 0, 0, 72, 69, 0, 0, 0,
+      72, 0, 76, 0, 79, 0, 0, 79, 81, 0, 79, 0, 76, 0, 0, 0,
+      74, 0, 0, 74, 76, 0, 74, 0, 71, 0, 67, 0, 69, 0, 0, 0,
+    ];
+    const TOTAL = LEAD.length;
+
+    function ensureOut(c) {
+      if (out) return;
+      out = c.createGain();
+      out.gain.value = 0.55;
+      out.connect(c.destination);
+      const len = Math.floor(c.sampleRate * 0.2);
+      noiseBuf = c.createBuffer(1, len, c.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    }
+
+    function osc(c, type, freq, t, dur, vol, slideTo) {
+      const o = c.createOscillator();
+      const g = c.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, t);
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol, t + 0.006);
+      g.gain.setValueAtTime(vol, t + dur * 0.6);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(out);
+      o.start(t);
+      o.stop(t + dur + 0.02);
+    }
+
+    function noise(c, t, dur, vol, hp) {
+      const s = c.createBufferSource();
+      const f = c.createBiquadFilter();
+      const g = c.createGain();
+      s.buffer = noiseBuf;
+      f.type = 'highpass';
+      f.frequency.value = hp;
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      s.connect(f).connect(g).connect(out);
+      s.start(t);
+      s.stop(t + dur + 0.02);
+    }
+
+    function playStep(c, i, t) {
+      const inBar = i % 16;
+      const bar = Math.floor(i / 16) % 4;
+
+      // lead: hold until the next note (max 4 steps)
+      const note = LEAD[i];
+      if (note) {
+        let len = 1;
+        while (len < 4 && !LEAD[(i + len) % TOTAL]) len++;
+        osc(c, 'square', midi(note), t, len * STEP * 0.92, 0.045);
+      }
+      // bass: octave bounce on 8th notes
+      if (inBar % 2 === 0) {
+        const root = BASS[bar] + (inBar % 4 === 2 ? 12 : 0);
+        osc(c, 'triangle', midi(root), t, STEP * 1.7, 0.16);
+      }
+      // drums
+      if (inBar === 0 || inBar === 8 || inBar === 10) osc(c, 'sine', 140, t, 0.12, 0.22, 45);   // kick
+      if (inBar === 4 || inBar === 12) noise(c, t, 0.11, 0.09, 1200);                            // snare
+      if (inBar % 2 === 1) noise(c, t, 0.03, 0.035, 7000);                                       // hi-hat
+    }
+
+    function tick() {
+      const c = Sound.context();
+      if (!c) return;
+      if (nextTime < c.currentTime) nextTime = c.currentTime + 0.05;   // after a suspend
+      while (nextTime < c.currentTime + LOOKAHEAD) {
+        playStep(c, step, nextTime);
+        nextTime += STEP;
+        step = (step + 1) % TOTAL;
+      }
+    }
+
+    function start() {
+      if (!enabled || playing) return;
+      const c = Sound.context();
+      if (!c) return;
+      ensureOut(c);
+      out.gain.cancelScheduledValues(c.currentTime);
+      out.gain.setValueAtTime(0.55, c.currentTime);
+      nextTime = c.currentTime + 0.06;
+      playing = true;
+      tick();
+      timer = setInterval(tick, 25);
+    }
+
+    function stop() {
+      if (!playing) return;
+      playing = false;
+      clearInterval(timer);
+      timer = null;
+      const c = Sound.context();
+      if (c && out) {              // quick fade so already-scheduled notes don't click
+        out.gain.cancelScheduledValues(c.currentTime);
+        out.gain.setValueAtTime(out.gain.value, c.currentTime);
+        out.gain.linearRampToValueAtTime(0.0001, c.currentTime + 0.15);
+      }
+    }
+
+    return {
+      start, stop,
+      restart() { stop(); step = 0; setTimeout(start, 180); },
+      get enabled() { return enabled; },
+      setEnabled(v) { enabled = v; store.set(KEYS.music, v); if (!v) stop(); },
     };
   })();
 
@@ -335,6 +481,7 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
   }
 
   function onGameOver() {
+    Music.stop();
     Sound.gameOver();
     el.board.classList.remove('shake');
     void el.board.offsetWidth;
@@ -374,6 +521,7 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
     addRandomTile();
     addRandomTile();
     saveState();
+    if (Sound.ready) Music.restart();   // only once audio was unlocked by a tap/key
   }
 
   /* ---------- persistence of the current game ---------- */
@@ -411,6 +559,14 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
     return true;
   }
 
+  // music plays while a game is in progress and the page is visible
+  function ensureMusic() {
+    if (!over && !document.hidden) Music.start();
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) Music.stop(); else ensureMusic();
+  });
+
   /* =======================================================================
      INPUT — keyboard + touch swipe
      ======================================================================= */
@@ -425,6 +581,7 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
 
   document.addEventListener('keydown', (e) => {
     Sound.unlock();
+    ensureMusic();
     if (e.key === 'Escape') { closeSubmit(); closeLeaderboard(); return; }
     if (modalOpen() || e.target instanceof HTMLInputElement) return;
     if (e.altKey || e.ctrlKey || e.metaKey) return;
@@ -453,6 +610,7 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
 
   document.addEventListener('touchstart', (e) => {
     Sound.unlock();
+    ensureMusic();
     if (e.touches.length !== 1 || modalOpen() || isUiTarget(e.target)) { touch = null; return; }
     const t = e.touches[0];
     touch = { x: t.clientX, y: t.clientY, fired: false };
@@ -679,17 +837,26 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
     el.btnSound.textContent = Sound.muted ? 'SND:OFF' : 'SND:ON';
     el.btnSound.setAttribute('aria-pressed', String(!Sound.muted));
   }
+  function applyMusicBtn() {
+    el.btnMusic.textContent = Music.enabled ? 'BGM:ON' : 'BGM:OFF';
+    el.btnMusic.setAttribute('aria-pressed', String(Music.enabled));
+  }
   function applyCrt(on) {
     document.body.classList.toggle('crt-on', on);
     el.btnCrt.textContent = on ? 'CRT:ON' : 'CRT:OFF';
     el.btnCrt.setAttribute('aria-pressed', String(on));
   }
 
-  const onClick = (node, fn) => node.addEventListener('click', (e) => { Sound.unlock(); fn(e); node.blur(); });
+  const onClick = (node, fn) => node.addEventListener('click', (e) => { Sound.unlock(); fn(e); ensureMusic(); node.blur(); });
 
   onClick(el.btnNew, () => { Sound.click(); newGame(); });
   onClick(el.btnSave, () => { Sound.click(); openSubmit('SAVE SCORE'); });
   onClick(el.btnTop, () => { Sound.click(); openLeaderboard(); });
+  onClick(el.btnMusic, () => {
+    Music.setEnabled(!Music.enabled);
+    applyMusicBtn();
+    Sound.click();
+  });
   onClick(el.btnSound, () => { Sound.setMuted(!Sound.muted); applySoundBtn(); Sound.click(); });
   onClick(el.btnCrt, () => {
     const on = !document.body.classList.contains('crt-on');
@@ -713,6 +880,7 @@ const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.4
      BOOT
      ======================================================================= */
   applySoundBtn();
+  applyMusicBtn();
   applyCrt(store.get(KEYS.crt, true) !== false);
   if (!loadState()) newGame();
   updateScore();

@@ -8,13 +8,13 @@
 |---|---|
 | `index.html` | โครงหน้าเกม |
 | `style.css` | ธีม 16-bit, สีของแต่ละช่อง, Animation, CRT scanlines, Layout แบบ responsive |
-| `app.js` | ตัวเกม, เสียง (Web Audio API), การควบคุม (คีย์บอร์ด/ปัดจอ), localStorage, Supabase leaderboard |
+| `app.js` | ตัวเกม, เสียงเอฟเฟกต์และเพลงพื้นหลัง (Web Audio API), การควบคุม (คีย์บอร์ด/ปัดจอ), localStorage, Supabase leaderboard |
 | `supabase.sql` | SQL สร้างตาราง `leaderboard` + RLS |
 
 ## วิธีเล่น
 - **Desktop:** ปุ่มลูกศร หรือ W A S D
 - **Tablet / มือถือ:** ปัดหน้าจอ 4 ทิศทาง
-- ปุ่ม `SND` เปิด/ปิดเสียง · ปุ่ม `CRT` เปิด/ปิดเอฟเฟกต์ scanline · ปุ่ม `SAVE` ส่งคะแนนระหว่างเล่น
+- ปุ่ม `BGM` เปิด/ปิดเพลงพื้นหลัง · ปุ่ม `SND` เปิด/ปิดเสียงเอฟเฟกต์ · ปุ่ม `CRT` เปิด/ปิดเอฟเฟกต์ scanline · ปุ่ม `SAVE` ส่งคะแนนระหว่างเล่น
 - High score ส่วนตัวและเกมที่เล่นค้างไว้จะบันทึกลง localStorage อัตโนมัติ
 
 ## ตั้งค่า Global Leaderboard (ไม่บังคับ)
